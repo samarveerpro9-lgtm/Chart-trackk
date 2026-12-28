@@ -156,12 +156,13 @@ def yahoo_get(url):
 yahoo_slots = threading.Semaphore(2)  # go gently, there are hundreds of stocks
 
 
-def load_history(symbol):
+def load_history(symbol, interval):
     if DEMO:
-        return demo_history(symbol)
+        return demo_history(symbol, interval)
     suffix = ".BO" if symbol.isdigit() else ".NS"
-    url = ("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=5y&interval=1wk"
-           % urllib.parse.quote(symbol + suffix))
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=%s&interval=%s"
+           % (urllib.parse.quote(symbol + suffix),
+              "10y" if interval == "1mo" else "5y", interval))  # monthly WMA needs more years
     with yahoo_slots:
         res = yahoo_get(url)["chart"]["result"][0]
     q = res["indicators"]["quote"][0]
@@ -170,23 +171,23 @@ def load_history(symbol):
             if None not in (o, h, l, c)]
 
 
-def history(symbol):
-    """Weekly candles for 5 years. Successes and failures are both remembered
+def history(symbol, interval="1wk"):
+    """Weekly or daily candles for 5 years. Successes and failures are both remembered
     for a while, so the live refresh does not flood Yahoo."""
     with cache_lock:
-        hit = cache.get(symbol)
+        hit = cache.get((symbol, interval))
     if hit and time.time() < hit[0]:
         if isinstance(hit[1], str):
             raise RuntimeError(hit[1])
         return hit[1]
     try:
-        rows = load_history(symbol)
+        rows = load_history(symbol, interval)
     except Exception as e:
         with cache_lock:
-            cache[symbol] = (time.time() + 60, str(e))
+            cache[symbol, interval] = (time.time() + 60, str(e))
         raise
     with cache_lock:
-        cache[symbol] = (time.time() + 600, rows)
+        cache[symbol, interval] = (time.time() + 600, rows)
     return rows
 
 
@@ -197,13 +198,14 @@ DEMO_SYMS = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "BHARTIARTL", "
              "ITC", "TITAN", "SUNPHARMA", "MARUTI"]
 
 
-def demo_history(symbol):
-    rnd = random.Random(symbol)
+def demo_history(symbol, interval="1wk"):
+    count, gap = {"1d": (1250, 86400), "1mo": (120, 2629800)}.get(interval, (260, 604800))
+    rnd = random.Random(symbol + interval)
     price, rows, now = rnd.uniform(200, 3000), [], int(time.time())
-    for i in range(260):
+    for i in range(count):
         o = price
         price *= math.exp(rnd.gauss(0.003, 0.028))
-        rows.append([now - (259 - i) * 604800, o, max(o, price) * 1.015,
+        rows.append([now - (count - 1 - i) * gap, o, max(o, price) * 1.015,
                      min(o, price) * 0.985, price])
     return rows
 
@@ -260,10 +262,14 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/scan":
                 self.send_json(scan())
             elif url.path == "/api/history":
-                symbol = urllib.parse.parse_qs(url.query).get("symbol", [""])[0]
+                query = urllib.parse.parse_qs(url.query)
+                symbol = query.get("symbol", [""])[0]
+                interval = query.get("interval", [""])[0]
+                if interval not in ("1d", "1mo"):
+                    interval = "1wk"
                 if not re.fullmatch(r"[A-Za-z0-9&_\-]{1,30}", symbol):
                     return self.send_json({"error": "bad symbol"}, 400)
-                self.send_json({"rows": history(symbol)})
+                self.send_json({"rows": history(symbol, interval)})
             else:
                 self.send_json({"error": "not found"}, 404)
         except (BrokenPipeError, ConnectionResetError):

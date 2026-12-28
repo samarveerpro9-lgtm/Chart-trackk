@@ -121,10 +121,11 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(8px)}
     <button class="btn glass" id="close" aria-label="Close">✕</button>
   </div>
   <div class="dtools">
+    <div class="seg" id="frames"><button data-v="1d">Daily</button><button class="on" data-v="1wk">Weekly</button><button data-v="1mo">Monthly</button></div>
     <div class="seg" id="ranges"><button data-v="26">6M</button><button class="on" data-v="52">1Y</button><button data-v="104">2Y</button><button data-v="260">5Y</button></div>
     <div class="seg" id="types"><button class="on" data-v="candle">Candles</button><button data-v="line">Line</button></div>
   </div>
-  <svg id="chart" role="img" aria-label="Weekly price chart"></svg>
+  <svg id="chart" role="img" aria-label="Price chart"></svg>
   <div class="legend" id="legend"></div>
 </dialog>
 
@@ -132,7 +133,7 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(8px)}
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = v => v == null ? "–" : "₹" + Number(v).toLocaleString("en-IN", {maximumFractionDigits: 2});
-let data = null, tab = "all", hist = new Map(), loading = false, open = null, weeks = 52, type = "candle";
+let data = null, tab = "all", hist = new Map(), loading = false, open = null, weeks = 52, type = "candle", frame = "1wk";
 let picks = new Set();
 const ready = new Map();   // symbol -> loaded candles
 let histAt = Date.now(), nextAt = 0, updated = "", hoverX;
@@ -174,7 +175,7 @@ async function load() {
     });
     if (open) {
       const s = data.stocks.find(x => x.symbol === open.sym);
-      if (s) { $("dSym").textContent = s.symbol + "  " + money(s.close); draw(hoverX); }
+      if (s) { if (open.rows) patch(open.rows, s.close); $("dSym").textContent = s.symbol + "  " + money(s.close); draw(hoverX); }
     }
   } catch (e) {
     updated = "";
@@ -222,18 +223,19 @@ function pump() {
       .finally(() => { active--; pump(); });
   }
 }
-function getHistory(sym) {
-  if (!hist.has(sym)) {
-    const p = getJSON("/api/history?symbol=" + encodeURIComponent(sym)).then(j => {
+function getHistory(sym, iv = "1wk") {
+  const key = sym + "|" + iv;
+  if (!hist.has(key)) {
+    const p = getJSON("/api/history?symbol=" + encodeURIComponent(sym) + "&interval=" + iv).then(j => {
       const s = data.stocks.find(x => x.symbol === sym);
       if (s) patch(j.rows, s.close);
-      ready.set(sym, j.rows);
+      if (iv === "1wk") ready.set(sym, j.rows);
       return j.rows;
     });
-    p.catch(() => hist.delete(sym));
-    hist.set(sym, p);
+    p.catch(() => hist.delete(key));
+    hist.set(key, p);
   }
-  return hist.get(sym);
+  return hist.get(key);
 }
 
 function spark(rows) {
@@ -297,6 +299,7 @@ function seg(id, fn) {
   };
 }
 seg("tabs", v => { tab = v; render(); });
+seg("frames", v => { frame = v; hoverX = undefined; if (open) loadChart(open.sym); });
 seg("ranges", v => { weeks = +v; draw(); });
 seg("types", v => { type = v; draw(); });
 $("search").oninput = render;
@@ -308,15 +311,20 @@ $("modal").onclose = () => open = null;
 
 async function show(sym) {
   const s = data.stocks.find(x => x.symbol === sym);
-  open = {sym, rows: null};
   $("dSym").textContent = sym + "  " + money(s.close);
   $("dName").textContent = s.name;
+  $("modal").showModal();
+  loadChart(sym);
+}
+
+async function loadChart(sym) {
+  const iv = frame;
+  open = {sym, rows: null};
   $("chart").innerHTML = "";
   $("legend").textContent = "Loading chart…";
-  $("modal").showModal();
   try {
-    const rows = await getHistory(sym);
-    if (open?.sym !== sym) return;
+    const rows = await getHistory(sym, iv);
+    if (open?.sym !== sym || frame !== iv) return;
     open.rows = rows;
     draw();
   } catch (e) {
@@ -336,7 +344,8 @@ function wma(values, n) {
 function draw(hover) {
   if (!open?.rows) return;
   const all = open.rows, avg = wma(all.map(r => r[4]), 40);
-  const start = Math.max(0, all.length - weeks), rows = all.slice(start), line = avg.slice(start);
+  const bars = Math.round(weeks * ({"1d": 4.85, "1mo": 3 / 13}[frame] || 1));  // about 252 trading days a year
+  const start = Math.max(0, all.length - bars), rows = all.slice(start), line = avg.slice(start);
   const svg = $("chart"), W = svg.clientWidth, H = svg.clientHeight, R = 56, B = 22;
   if (!rows.length) { $("legend").textContent = "No history for this stock."; return; }
   const nums = rows.flatMap(r => [r[2], r[3]]).concat(line.filter(v => v != null));
@@ -364,7 +373,7 @@ function draw(hover) {
   if (hover != null) out += `<line x1="${X(i)}" x2="${X(i)}" y1="0" y2="${H - B}" stroke="#ffffff66" stroke-dasharray="4 4"/>`;
   svg.innerHTML = out;
   const [t, o, h, l, c] = rows[i], f = v => money(Math.round(v * 100) / 100);
-  $("legend").innerHTML = `<span>Week of <b>${new Date(t * 1000).toLocaleDateString("en-IN")}</b></span><span>O <b>${f(o)}</b></span><span>H <b>${f(h)}</b></span><span>L <b>${f(l)}</b></span><span>C <b>${f(c)}</b></span><span style="color:#ffc457">40 WMA <b>${line[i] == null ? "–" : f(line[i])}</b></span>`;
+  $("legend").innerHTML = `<span>${{"1d": "Day", "1wk": "Week of", "1mo": "Month of"}[frame]} <b>${new Date(t * 1000).toLocaleDateString("en-IN")}</b></span><span>O <b>${f(o)}</b></span><span>H <b>${f(h)}</b></span><span>L <b>${f(l)}</b></span><span>C <b>${f(c)}</b></span><span style="color:#ffc457">40 ${{"1d": "day", "1wk": "week", "1mo": "month"}[frame]} WMA <b>${line[i] == null ? "–" : f(line[i])}</b></span>`;
 }
 $("chart").addEventListener("pointermove", e => draw(hoverX = e.clientX - $("chart").getBoundingClientRect().left));
 $("chart").addEventListener("pointerleave", () => draw(hoverX = undefined));
