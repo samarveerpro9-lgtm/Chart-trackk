@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Stock Glass</title>
+<style>
+:root{--up:#3ef2a4;--down:#ff5d7a;--accent:#7cc8ff;--text:#f4f7ff;--dim:#8d96ab}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#000}
+body{min-height:100vh;color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.blobs{position:fixed;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
+.blobs i{position:absolute;width:46vmax;height:46vmax;border-radius:50%;filter:blur(90px);opacity:.28;animation:drift 22s ease-in-out infinite alternate}
+.blobs i:nth-child(1){background:#2457ff;left:-12vmax;top:-14vmax}
+.blobs i:nth-child(2){background:#8a2bff;right:-16vmax;top:18vh;animation-delay:-8s}
+.blobs i:nth-child(3){background:#00b894;left:22vw;bottom:-26vmax;animation-delay:-15s}
+@keyframes drift{to{transform:translate(9vw,7vh) scale(1.18)}}
+.glass{position:relative;background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.025) 45%,rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.11);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.05),0 14px 40px rgba(0,0,0,.55);backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%)}
+main{max-width:1180px;margin:0 auto;padding:26px 18px 70px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap}
+h1{font-size:clamp(22px,4vw,34px);letter-spacing:-.03em;font-weight:700;background:linear-gradient(90deg,#fff,#a9d8ff 55%,#cbb2ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.status{color:var(--dim);font-size:13px;margin-top:6px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--up);box-shadow:0 0 12px var(--up);margin-right:7px;animation:pulse 1.8s infinite}
+.dot.off{background:var(--down);box-shadow:0 0 12px var(--down)}
+@keyframes pulse{50%{opacity:.35}}
+button,input,select{font:inherit;color:inherit;border:0;outline:0;background:none}
+button{cursor:pointer}
+.btn{padding:10px 18px;border-radius:99px;transition:transform .2s}
+.btn:active{transform:scale(.94)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0 14px}
+.stat{padding:14px 18px;border-radius:24px}
+.stat b{display:block;font-size:26px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{color:var(--dim);font-size:12px}
+.bar{position:sticky;top:10px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;padding:8px;border-radius:28px;margin-bottom:18px}
+.bar input{flex:1;min-width:150px;padding:8px 16px}
+.seg{display:flex;background:rgba(0,0,0,.35);border-radius:99px;padding:3px}
+.seg button{padding:6px 14px;border-radius:99px;color:var(--dim);white-space:nowrap}
+.seg button.on{color:#fff;background:linear-gradient(160deg,rgba(255,255,255,.26),rgba(255,255,255,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+select{padding:8px 14px;border-radius:99px;background:rgba(0,0,0,.35)}
+option{background:#111}
+.note{padding:12px 18px;border-radius:18px;margin-bottom:14px;font-size:13px;border-color:rgba(255,196,80,.4);color:#ffd891}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{border-radius:30px;padding:18px;cursor:pointer;overflow:hidden;transition:transform .35s cubic-bezier(.2,1.4,.4,1),border-color .25s;animation:rise .5s both}
+.card::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(220px circle at var(--x,50%) var(--y,-40%),rgba(255,255,255,.13),transparent 65%)}
+.card:hover{transform:translateY(-4px) scale(1.012);border-color:rgba(255,255,255,.28)}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+.top{display:flex;justify-content:space-between;gap:8px}
+.sym{font-size:18px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.name{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.star{position:relative;z-index:1;font-size:20px;line-height:1;color:#566078;padding:2px;align-self:flex-start}
+.star.on{color:#ffd45c;text-shadow:0 0 14px #ffb300}
+.spark{height:62px;margin:12px 0}
+.spark svg{width:100%;height:100%;display:block;overflow:visible}
+.spark .msg{color:var(--dim);font-size:12px;padding-top:22px;text-align:center}
+.foot{display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums}
+.price{font-size:19px;font-weight:600}
+.pill{padding:4px 11px;border-radius:99px;font-size:13px;font-weight:600}
+.pill.up{color:var(--up);background:rgba(62,242,164,.13)}
+.pill.down{color:var(--down);background:rgba(255,93,122,.14)}
+.empty{grid-column:1/-1;text-align:center;color:var(--dim);padding:50px 20px;border-radius:30px}
+dialog{margin:auto;width:min(920px,94vw);max-height:92vh;border-radius:34px;padding:22px;color:var(--text);background:rgba(14,16,24,.78)}
+dialog.glass{position:fixed;inset:0;height:fit-content}
+dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(8px)}
+.dhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.dtools{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:16px 0 8px}
+#chart{width:100%;height:min(400px,48vh);display:block;touch-action:none}
+.legend{color:var(--dim);font-size:12px;display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-variant-numeric:tabular-nums}
+.legend b{color:var(--text);font-weight:600}
+#spin{display:inline-block}
+.busy #spin{animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+.price.tick-up{animation:fu 1.4s}.price.tick-down{animation:fd 1.4s}
+@keyframes fu{20%{color:var(--up);text-shadow:0 0 14px var(--up)}}
+@keyframes fd{20%{color:var(--down);text-shadow:0 0 14px var(--down)}}
+.still .card{animation:none}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr;gap:10px}.card{padding:13px;border-radius:24px}.sym{font-size:14px}.price{font-size:15px}.pill{font-size:11px;padding:3px 7px}.stat b{font-size:20px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="blobs"><i></i><i></i><i></i></div>
+<main>
+  <header>
+    <div>
+      <h1 id="title">Stock Glass</h1>
+      <div class="status"><span class="dot" id="dot"></span><span id="status">Fetching live data…</span></div>
+    </div>
+  </header>
+  <section class="stats">
+    <div class="stat glass"><b id="nAll">–</b><span>Stocks in scan</span></div>
+    <div class="stat glass"><b id="nUp" style="color:var(--up)">–</b><span>Up today</span></div>
+    <div class="stat glass"><b id="nDown" style="color:var(--down)">–</b><span>Down today</span></div>
+  </section>
+  <div class="bar glass">
+    <input id="search" placeholder="Search stock name…" aria-label="Search">
+    <div class="seg" id="tabs"><button class="on" data-v="all">All</button><button data-v="picks">★ Selected</button></div>
+    <select id="sort" aria-label="Sort">
+      <option value="change">Top gainers</option>
+      <option value="low">Top losers</option>
+      <option value="name">A to Z</option>
+      <option value="price">Price</option>
+      <option value="volume">Volume</option>
+    </select>
+    <select id="every" aria-label="Auto update">
+      <option value="15">Live: 15s</option>
+      <option value="30" selected>Live: 30s</option>
+      <option value="60">Live: 60s</option>
+      <option value="0">Live: off</option>
+    </select>
+    <button class="btn glass" id="refresh"><span id="spin">↻</span> Refresh</button>
+  </div>
+  <div id="notes"></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<dialog class="glass" id="modal">
+  <div class="dhead">
+    <div><div class="sym" id="dSym"></div><div class="name" id="dName" style="white-space:normal"></div></div>
+    <button class="btn glass" id="close" aria-label="Close">✕</button>
+  </div>
+  <div class="dtools">
+    <div class="seg" id="ranges"><button data-v="26">6M</button><button class="on" data-v="52">1Y</button><button data-v="104">2Y</button><button data-v="260">5Y</button></div>
+    <div class="seg" id="types"><button class="on" data-v="candle">Candles</button><button data-v="line">Line</button></div>
+  </div>
+  <svg id="chart" role="img" aria-label="Weekly price chart"></svg>
+  <div class="legend" id="legend"></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const money = v => v == null ? "–" : "₹" + Number(v).toLocaleString("en-IN", {maximumFractionDigits: 2});
+let data = null, tab = "all", hist = new Map(), loading = false, open = null, weeks = 52, type = "candle";
+let picks = new Set();
+const ready = new Map();   // symbol -> loaded candles
+let histAt = Date.now(), nextAt = 0, updated = "", hoverX;
+try { picks = new Set(JSON.parse(localStorage.getItem("picks") || "[]")); } catch (e) {}
+
+async function getJSON(url) {
+  const r = await fetch(url, {cache: "no-store"});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+async function load() {
+  if (loading) return;
+  loading = true;
+  $("refresh").classList.add("busy");
+  if (!data) $("status").textContent = "Fetching live data…";
+  try {
+    const before = new Map((data?.stocks || []).map(s => [s.symbol, s.close]));
+    data = await getJSON("/api/scan");
+    if (Date.now() - histAt > 300000) { hist = new Map(); ready.clear(); histAt = Date.now(); }
+    data.stocks.forEach(s => ready.has(s.symbol) && patch(ready.get(s.symbol), s.close));
+    $("dot").className = "dot";
+    $("title").textContent = data.title;
+    document.title = data.title;
+    updated = (data.demo ? "DEMO DATA (not real prices) · " : "Updated ") +
+      new Date(data.time * 1000).toLocaleTimeString("en-IN");
+    const up = data.stocks.filter(s => s.change > 0).length;
+    $("nAll").textContent = data.stocks.length;
+    $("nUp").textContent = up;
+    $("nDown").textContent = data.stocks.filter(s => s.change < 0).length;
+    $("notes").innerHTML = data.clause_source === "guess"
+      ? `<div class="note glass">Could not read your exact filter from Chartink, so this list uses a guess made from the title. It may not match your scanner. See README, "Use your exact filter".</div>` : "";
+    $("grid").classList.toggle("still", before.size > 0);
+    render();
+    document.querySelectorAll(".card").forEach(c => {
+      const s = data.stocks.find(x => x.symbol === c.dataset.s), old = before.get(s.symbol);
+      if (old != null && old !== s.close) c.querySelector(".price").classList.add(s.close > old ? "tick-up" : "tick-down");
+    });
+    if (open) {
+      const s = data.stocks.find(x => x.symbol === open.sym);
+      if (s) { $("dSym").textContent = s.symbol + "  " + money(s.close); draw(hoverX); }
+    }
+  } catch (e) {
+    updated = "";
+    $("dot").className = "dot off";
+    $("status").textContent = data ? "Refresh failed, showing older data" : "Could not load";
+    $("notes").innerHTML = `<div class="note glass">${esc(e.message)}</div>`;
+  }
+  loading = false;
+  $("refresh").classList.remove("busy");
+  schedule();
+  tickStatus();
+}
+
+// keep the newest candle in step with the latest price
+function patch(rows, price) {
+  const r = rows.at(-1);
+  if (!r || price == null) return;
+  r[4] = price; r[2] = Math.max(r[2], price); r[3] = Math.min(r[3], price);
+}
+function schedule() {
+  const sec = +$("every").value;
+  nextAt = sec ? Date.now() + sec * 1000 : 0;
+}
+function tickStatus() {
+  if (!updated || loading) return;
+  const left = Math.max(0, Math.ceil((nextAt - Date.now()) / 1000));
+  $("status").textContent = updated + (nextAt ? ` · next in ${left}s` : " · auto update off");
+}
+
+const observer = new IntersectionObserver(entries => entries.forEach(e => {
+  if (!e.isIntersecting) return;
+  observer.unobserve(e.target);
+  queue.push(e.target);
+  pump();
+}), {rootMargin: "150px"});
+let queue = [], active = 0;
+function pump() {
+  while (active < 4 && queue.length) {
+    const el = queue.shift();
+    if (!el.isConnected) continue;
+    active++;
+    getHistory(el.dataset.s)
+      .then(rows => el.innerHTML = spark(rows))
+      .catch(e => el.innerHTML = `<div class="msg">Chart unavailable<br>${esc(e.message)}</div>`)
+      .finally(() => { active--; pump(); });
+  }
+}
+function getHistory(sym) {
+  if (!hist.has(sym)) {
+    const p = getJSON("/api/history?symbol=" + encodeURIComponent(sym)).then(j => {
+      const s = data.stocks.find(x => x.symbol === sym);
+      if (s) patch(j.rows, s.close);
+      ready.set(sym, j.rows);
+      return j.rows;
+    });
+    p.catch(() => hist.delete(sym));
+    hist.set(sym, p);
+  }
+  return hist.get(sym);
+}
+
+function spark(rows) {
+  const v = rows.slice(-52).map(r => r[4]);
+  if (v.length < 2) return `<div class="msg">No history</div>`;
+  const lo = Math.min(...v), span = Math.max(...v) - lo || 1;
+  const pts = v.map((y, i) => `${(i / (v.length - 1) * 200).toFixed(1)},${(56 - (y - lo) / span * 52).toFixed(1)}`).join(" ");
+  const c = v.at(-1) >= v[0] ? "#3ef2a4" : "#ff5d7a";
+  const id = "g" + (v.at(-1) >= v[0] ? "u" : "d");
+  return `<svg viewBox="0 0 200 60" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><polygon points="0,60 ${pts} 200,60" fill="url(#${id})"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+
+function render() {
+  if (!data) return;
+  const q = $("search").value.trim().toLowerCase(), by = $("sort").value;
+  const list = data.stocks
+    .filter(s => (tab === "all" || picks.has(s.symbol)) && (s.symbol + " " + s.name).toLowerCase().includes(q))
+    .sort((a, b) => by === "name" ? a.symbol.localeCompare(b.symbol)
+      : by === "low" ? a.change - b.change
+      : by === "price" ? b.close - a.close
+      : by === "volume" ? b.volume - a.volume : b.change - a.change);
+  observer.disconnect();
+  queue = [];
+  $("grid").innerHTML = list.map((s, i) => `
+    <article class="card glass" tabindex="0" data-s="${esc(s.symbol)}" style="animation-delay:${Math.min(i, 12) * 35}ms">
+      <div class="top"><div style="min-width:0"><div class="sym">${esc(s.symbol)}</div><div class="name">${esc(s.name)}</div></div>
+      <button class="star ${picks.has(s.symbol) ? "on" : ""}" aria-label="Select ${esc(s.symbol)}">★</button></div>
+      <div class="spark" data-s="${esc(s.symbol)}">${ready.has(s.symbol) ? spark(ready.get(s.symbol)) : ""}</div>
+      <div class="foot"><span class="price">${money(s.close)}</span><span class="pill ${s.change >= 0 ? "up" : "down"}">${s.change >= 0 ? "▲" : "▼"} ${Math.abs(s.change || 0).toFixed(2)}%</span></div>
+    </article>`).join("") ||
+    `<div class="empty glass">${tab === "picks" && !q ? "Nothing selected yet. Tap ★ on any stock to keep its chart here." : "No stocks match."}</div>`;
+  document.querySelectorAll(".spark:empty").forEach(el => observer.observe(el));
+}
+
+$("grid").addEventListener("click", e => {
+  const card = e.target.closest(".card");
+  if (!card) return;
+  const sym = card.dataset.s;
+  if (e.target.closest(".star")) {
+    picks.has(sym) ? picks.delete(sym) : picks.add(sym);
+    try { localStorage.setItem("picks", JSON.stringify([...picks])); } catch (x) {}
+    e.target.closest(".star").classList.toggle("on");
+    if (tab === "picks") render();
+  } else show(sym);
+});
+$("grid").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".card")) show(e.target.dataset.s); });
+$("grid").addEventListener("pointermove", e => {
+  const c = e.target.closest(".card");
+  if (!c) return;
+  const r = c.getBoundingClientRect();
+  c.style.setProperty("--x", e.clientX - r.left + "px");
+  c.style.setProperty("--y", e.clientY - r.top + "px");
+});
+
+function seg(id, fn) {
+  $(id).onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    [...$(id).children].forEach(x => x.classList.toggle("on", x === b));
+    fn(b.dataset.v);
+  };
+}
+seg("tabs", v => { tab = v; render(); });
+seg("ranges", v => { weeks = +v; draw(); });
+seg("types", v => { type = v; draw(); });
+$("search").oninput = render;
+$("sort").onchange = render;
+$("refresh").onclick = load;
+$("close").onclick = () => $("modal").close();
+$("modal").onclick = e => { if (e.target === $("modal")) $("modal").close(); };
+$("modal").onclose = () => open = null;
+
+async function show(sym) {
+  const s = data.stocks.find(x => x.symbol === sym);
+  open = {sym, rows: null};
+  $("dSym").textContent = sym + "  " + money(s.close);
+  $("dName").textContent = s.name;
+  $("chart").innerHTML = "";
+  $("legend").textContent = "Loading chart…";
+  $("modal").showModal();
+  try {
+    const rows = await getHistory(sym);
+    if (open?.sym !== sym) return;
+    open.rows = rows;
+    draw();
+  } catch (e) {
+    $("legend").textContent = "Chart unavailable. " + e.message;
+  }
+}
+
+function wma(values, n) {
+  return values.map((_, i) => {
+    if (i < n - 1) return null;
+    let sum = 0;
+    for (let k = 0; k < n; k++) sum += values[i - n + 1 + k] * (k + 1);
+    return sum / (n * (n + 1) / 2);
+  });
+}
+
+function draw(hover) {
+  if (!open?.rows) return;
+  const all = open.rows, avg = wma(all.map(r => r[4]), 40);
+  const start = Math.max(0, all.length - weeks), rows = all.slice(start), line = avg.slice(start);
+  const svg = $("chart"), W = svg.clientWidth, H = svg.clientHeight, R = 56, B = 22;
+  if (!rows.length) { $("legend").textContent = "No history for this stock."; return; }
+  const nums = rows.flatMap(r => [r[2], r[3]]).concat(line.filter(v => v != null));
+  const lo = Math.min(...nums), hi = Math.max(...nums), step = (W - R) / rows.length;
+  const X = i => step * (i + .5), Y = v => 8 + (hi - v) / (hi - lo || 1) * (H - B - 16);
+  let out = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4;
+    out += `<line x1="0" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ffffff14"/><text x="${W - R + 8}" y="${Y(v) + 4}" fill="#8d96ab" font-size="11">${Math.round(v).toLocaleString("en-IN")}</text>`;
+  }
+  [0, Math.floor(rows.length / 2), rows.length - 1].forEach((i, n) => {
+    out += `<text x="${X(i)}" y="${H - 5}" fill="#8d96ab" font-size="11" text-anchor="${["start", "middle", "end"][n]}">${new Date(rows[i][0] * 1000).toLocaleDateString("en-IN", {month: "short", year: "2-digit"})}</text>`;
+  });
+  if (type === "candle") {
+    const w = Math.max(1, step * .65);
+    rows.forEach(([, o, h, l, c], i) => {
+      const col = c >= o ? "#3ef2a4" : "#ff5d7a";
+      out += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(h)}" y2="${Y(l)}" stroke="${col}"/><rect x="${X(i) - w / 2}" y="${Y(Math.max(o, c))}" width="${w}" height="${Math.max(1, Math.abs(Y(o) - Y(c)))}" rx="1.5" fill="${col}"/>`;
+    });
+  } else {
+    out += `<polyline fill="none" stroke="#7cc8ff" stroke-width="2.2" points="${rows.map((r, i) => X(i) + "," + Y(r[4])).join(" ")}"/>`;
+  }
+  out += `<polyline fill="none" stroke="#ffc457" stroke-width="2" points="${line.map((v, i) => v == null ? "" : X(i) + "," + Y(v)).join(" ")}"/>`;
+  const i = hover == null ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, Math.floor(hover / step)));
+  if (hover != null) out += `<line x1="${X(i)}" x2="${X(i)}" y1="0" y2="${H - B}" stroke="#ffffff66" stroke-dasharray="4 4"/>`;
+  svg.innerHTML = out;
+  const [t, o, h, l, c] = rows[i], f = v => money(Math.round(v * 100) / 100);
+  $("legend").innerHTML = `<span>Week of <b>${new Date(t * 1000).toLocaleDateString("en-IN")}</b></span><span>O <b>${f(o)}</b></span><span>H <b>${f(h)}</b></span><span>L <b>${f(l)}</b></span><span>C <b>${f(c)}</b></span><span style="color:#ffc457">40 WMA <b>${line[i] == null ? "–" : f(line[i])}</b></span>`;
+}
+$("chart").addEventListener("pointermove", e => draw(hoverX = e.clientX - $("chart").getBoundingClientRect().left));
+$("chart").addEventListener("pointerleave", () => draw(hoverX = undefined));
+addEventListener("resize", () => draw());
+
+// live updates: pause while hidden, refresh at once on return
+$("every").onchange = () => { schedule(); tickStatus(); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden && nextAt) load(); });
+setInterval(() => {
+  if (!document.hidden && nextAt && Date.now() >= nextAt) load();
+  else tickStatus();
+}, 1000);
+load();
+</script>
+</body>
+</html>
