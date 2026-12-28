@@ -65,7 +65,7 @@ dialog.glass{position:fixed;inset:0;height:fit-content}
 dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(8px)}
 .dhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .dtools{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:16px 0 8px}
-#chart{width:100%;height:min(400px,48vh);display:block;touch-action:none}
+#chart{cursor:grab;user-select:none;-webkit-user-select:none;width:100%;height:min(400px,48vh);display:block;touch-action:none}
 .legend{color:var(--dim);font-size:12px;display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-variant-numeric:tabular-nums}
 .legend b{color:var(--text);font-weight:600}
 #spin{display:inline-block}
@@ -127,6 +127,7 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(8px)}
   </div>
   <svg id="chart" role="img" aria-label="Price chart"></svg>
   <div class="legend" id="legend"></div>
+  <div class="legend">Drag to move · pinch or scroll to zoom · double-click to reset</div>
 </dialog>
 
 <script>
@@ -134,6 +135,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = v => v == null ? "–" : "₹" + Number(v).toLocaleString("en-IN", {maximumFractionDigits: 2});
 let data = null, tab = "all", hist = new Map(), loading = false, open = null, weeks = 52, type = "candle", frame = "1wk";
+let zoom = null, back = 0;   // candles on screen (null = use range button), candles scrolled back
 let picks = new Set();
 const ready = new Map();   // symbol -> loaded candles
 let histAt = Date.now(), nextAt = 0, updated = "", hoverX;
@@ -299,8 +301,8 @@ function seg(id, fn) {
   };
 }
 seg("tabs", v => { tab = v; render(); });
-seg("frames", v => { frame = v; hoverX = undefined; if (open) loadChart(open.sym); });
-seg("ranges", v => { weeks = +v; draw(); });
+seg("frames", v => { frame = v; resetView(); hoverX = undefined; if (open) loadChart(open.sym); });
+seg("ranges", v => { weeks = +v; resetView(); draw(); });
 seg("types", v => { type = v; draw(); });
 $("search").oninput = render;
 $("sort").onchange = render;
@@ -313,6 +315,8 @@ async function show(sym) {
   const s = data.stocks.find(x => x.symbol === sym);
   $("dSym").textContent = sym + "  " + money(s.close);
   $("dName").textContent = s.name;
+  resetView();
+  hoverX = undefined;
   $("modal").showModal();
   loadChart(sym);
 }
@@ -344,8 +348,10 @@ function wma(values, n) {
 function draw(hover) {
   if (!open?.rows) return;
   const all = open.rows, avg = wma(all.map(r => r[4]), 40);
-  const bars = Math.round(weeks * ({"1d": 4.85, "1mo": 3 / 13}[frame] || 1));  // about 252 trading days a year
-  const start = Math.max(0, all.length - bars), rows = all.slice(start), line = avg.slice(start);
+  const n = visible();
+  back = Math.max(0, Math.min(back, all.length - n));
+  const end = all.length - Math.round(back), start = Math.max(0, end - n);
+  const rows = all.slice(start, end), line = avg.slice(start, end);
   const svg = $("chart"), W = svg.clientWidth, H = svg.clientHeight, R = 56, B = 22;
   if (!rows.length) { $("legend").textContent = "No history for this stock."; return; }
   const nums = rows.flatMap(r => [r[2], r[3]]).concat(line.filter(v => v != null));
@@ -375,8 +381,60 @@ function draw(hover) {
   const [t, o, h, l, c] = rows[i], f = v => money(Math.round(v * 100) / 100);
   $("legend").innerHTML = `<span>${{"1d": "Day", "1wk": "Week of", "1mo": "Month of"}[frame]} <b>${new Date(t * 1000).toLocaleDateString("en-IN")}</b></span><span>O <b>${f(o)}</b></span><span>H <b>${f(h)}</b></span><span>L <b>${f(l)}</b></span><span>C <b>${f(c)}</b></span><span style="color:#ffc457">40 ${{"1d": "day", "1wk": "week", "1mo": "month"}[frame]} WMA <b>${line[i] == null ? "–" : f(line[i])}</b></span>`;
 }
-$("chart").addEventListener("pointermove", e => draw(hoverX = e.clientX - $("chart").getBoundingClientRect().left));
-$("chart").addEventListener("pointerleave", () => draw(hoverX = undefined));
+// drag to move, pinch or scroll to zoom, double-click to reset
+const chart = $("chart"), fingers = new Map();
+const plotWidth = () => chart.clientWidth - 56;
+const xOf = e => e.clientX - chart.getBoundingClientRect().left;
+function visible() {
+  return zoom ?? Math.round(weeks * ({"1d": 4.85, "1mo": 3 / 13}[frame] || 1));
+}
+function pan(px) {                       // positive = drag right = older candles
+  if (!open?.rows) return;
+  const n = Math.min(visible(), open.rows.length);
+  back = Math.max(0, Math.min(open.rows.length - n, back + px / (plotWidth() / n)));
+  draw(hoverX);
+}
+function scale(factor, x = plotWidth()) { // factor > 1 shows more candles
+  if (!open?.rows) return;
+  const total = open.rows.length, old = Math.min(visible(), total);
+  zoom = Math.round(Math.max(Math.min(10, total), Math.min(total, old * factor)));
+  back += (old - zoom) * (1 - Math.max(0, Math.min(1, x / plotWidth())));  // keep the pointed spot still
+  draw(hoverX);
+}
+function resetView() { zoom = null; back = 0; }
+chart.addEventListener("pointerdown", e => {
+  chart.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, xOf(e));
+  chart.style.cursor = "grabbing";
+});
+chart.addEventListener("pointermove", e => {
+  const x = xOf(e), last = fingers.get(e.pointerId);
+  hoverX = x;
+  if (last === undefined) return draw(x);
+  if (fingers.size === 2) {
+    const other = [...fingers].find(([id]) => id !== e.pointerId)[1];
+    const before = Math.abs(last - other), now = Math.abs(x - other);
+    fingers.set(e.pointerId, x);
+    if (before > 5 && now > 5) scale(before / now, (x + other) / 2);
+  } else {
+    fingers.set(e.pointerId, x);
+    pan(x - last);
+  }
+});
+for (const type of ["pointerup", "pointercancel"]) chart.addEventListener(type, e => {
+  fingers.delete(e.pointerId);
+  chart.style.cursor = "";
+});
+chart.addEventListener("pointerleave", () => { if (!fingers.size) draw(hoverX = undefined); });
+chart.addEventListener("wheel", e => {
+  e.preventDefault();
+  if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) pan(-e.deltaX);  // two-finger swipe
+  else scale(Math.exp(e.deltaY * (e.ctrlKey ? .01 : .002)), xOf(e));
+}, {passive: false});
+let pinch = 1;                            // Safari trackpad pinch
+chart.addEventListener("gesturestart", e => { e.preventDefault(); pinch = 1; });
+chart.addEventListener("gesturechange", e => { e.preventDefault(); if (!fingers.size) scale(pinch / e.scale, xOf(e)); pinch = e.scale; });
+chart.addEventListener("dblclick", () => { resetView(); draw(hoverX); });
 addEventListener("resize", () => draw());
 
 // live updates: pause while hidden, refresh at once on return
